@@ -16,6 +16,37 @@ if (args.Length>0)
 var root=Directory.CreateTempSubdirectory();
 try
 {
+    var source=root.CreateSubdirectory("source");
+    source.CreateSubdirectory("folder");
+    foreach(var file in new[]{"P10.jpg","P2.jpg","P1.jpg","notes.txt","report.zip",".hidden.png"})
+        File.WriteAllText(Path.Combine(source.FullName,file),file);
+    var home=root.CreateSubdirectory("state");
+    using(var mixed=new Album(source.FullName,home.FullName))
+    {
+        Assert(mixed.Other.Count==3 && mixed.Other.Count(x=>x.Directory)==1 && mixed.Order.Count==4);
+        Assert(mixed.Order.Count(x=>x.Hidden)==1);
+        var changed=Album.Move(mixed.Order,["P2.jpg","P10.jpg"],0);
+        mixed.Save(changed.Select(p=>p with{Tagged=p.Name=="P2.jpg"}),true);
+        Rejected(()=>mixed.Preview(mixed.Other,"KJG",1,4));
+    }
+    using(var restored=new Album(source.FullName,home.FullName))
+    {
+        Assert(restored.Custom && restored.Order.Single(x=>x.Tagged).Name=="P2.jpg");
+        Assert(restored.Order.Take(2).All(x=>x.Name is "P2.jpg" or "P10.jpg"));
+        var victim=restored.Order[0];
+        File.WriteAllText(restored.PathOf(victim.Name),"replacement");
+        Rejected(()=>restored.CheckSource(victim));
+    }
+    Console.WriteLine("PASS mixed folder, custom order, tags, replacement guard");
+    var destination=root.CreateSubdirectory("destination");
+    Transfer.Copy(source.FullName,destination.FullName,default);
+    Assert(File.ReadAllText(Path.Combine(destination.FullName,"source","notes.txt"))=="notes.txt");
+    Assert(Directory.Exists(Path.Combine(destination.FullName,"source","folder")));
+    Rejected(()=>Transfer.Copy(source.FullName,destination.FullName,default));
+    Rejected(()=>Transfer.Copy(source.FullName,Path.Combine(source.FullName,"folder"),default));
+    try{Transfer.Copy(Path.Combine(source.FullName,"notes.txt"),destination.FullName,new CancellationToken(true));throw new Exception("cancel");}
+    catch(OperationCanceledException){}
+    Console.WriteLine("PASS recursive copy, collision, recursion, cancellation");
     for (int step=0;step<=5;step++)
     {
         var dir=root.CreateSubdirectory(step.ToString()).FullName;

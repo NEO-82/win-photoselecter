@@ -15,6 +15,7 @@ public partial class MainWindow:Window
     static int Main(string[] args)
     {
         var app=new Application();
+        if(args.Contains("--gallery") && (args.Length!=2 || Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true"))return 2;
         var window=new MainWindow();
         if(args.Contains("--smoke") || args.Contains("--gallery"))
         {

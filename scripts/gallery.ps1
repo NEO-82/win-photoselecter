@@ -9,6 +9,7 @@ $origin='https://raw.githubusercontent.com/drewnoakes/metadata-extractor-images/
 $hashes=@('87a502c37ea76d1128aa5773356142951a2249f9797e1ddad4d817d42cf5cc15','9b01e699daab4cd2a457c7e6fec206d4d907e9cbfc3464944dca38b547cb086f')
 foreach ($n in 3,4) {
     $path="$root/mixed/Sony-A7M$n.arw"
+    Write-Host "::notice::Downloading M$n"
     Invoke-WebRequest "$origin/Sony%20ILCE-7M$n%20(A7M$n).$(if ($n -eq 3){'arw'}else{'ARW'})" -OutFile $path
     if ((Get-FileHash $path).Hash -ne $hashes[$n-3]) { throw 'media checksum' }
 }
@@ -21,8 +22,9 @@ foreach ($count in 100,5000) {
         if (![Links]::CreateHardLink("$root/raw$count/DSC-$index.arw",$base,[IntPtr]::Zero)) { throw "hard link $index" }
     }
 }
+Write-Host "::notice::Samples ready"
 $p=Start-Process ./out/JSPhotoSelect.exe -ArgumentList "--gallery `"$root`"" -PassThru
 if (!$p.WaitForExit(180000)) { $p.Kill();throw 'timeout' }
-Get-Content "$root/captures/results.txt" -ErrorAction SilentlyContinue
-if ($p.ExitCode) { Get-Content "$env:TEMP/js-smoke-$($p.Id).log" -ErrorAction SilentlyContinue;throw "gallery $($p.ExitCode)" }
+Get-Content "$root/captures/results.txt" -ErrorAction SilentlyContinue | ForEach-Object {Write-Host "::notice::$_"}
+if ($p.ExitCode) { Get-Content "$env:TEMP/js-smoke-$($p.Id).log" -ErrorAction SilentlyContinue | ForEach-Object {Write-Host "::error::$_"};throw "gallery $($p.ExitCode)" }
 if ((Get-Content "$root/captures/results.txt" -Tail 1) -ne 'PASS') { throw 'no results' }
