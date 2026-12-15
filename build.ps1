@@ -6,5 +6,5 @@ dotnet publish App -c Release -r win-x64 --self-contained true -o out -warnaserr
 if ($LASTEXITCODE) { throw "Build failed" }
 $app = Start-Process -FilePath "$PSScriptRoot/out/JSPhotoSelect.exe" -ArgumentList '--smoke' -PassThru
 if (!$app.WaitForExit(30000)) { $app.Kill(); throw "WPF did not render within 30 s" }
-if ($app.ExitCode -ne 0) { throw "WPF failed with $($app.ExitCode)" }
-Write-Host 'PASS WPF ContentRendered'
+if ($app.ExitCode -ne 0) { Get-Content "$env:TEMP/js-smoke-$($app.Id).log" -ErrorAction SilentlyContinue;  throw "WPF failed with $($app.ExitCode)" }
+Write-Host 'PASS WPF ContentRendered and generated JPEG/PNG viewer'

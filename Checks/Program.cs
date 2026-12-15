@@ -55,6 +55,31 @@ try
         Assert(Directory.GetFiles(dir).Length==4 && File.ReadAllText(PathOf("._1.JPG"))=="metadata");
         Console.WriteLine($"PASS swap/restart {step}");
     }
+    var subsetFolder=root.CreateSubdirectory("subset").FullName;
+    foreach(var name in new[]{"A.JPG","B.JPG","C.JPG","D.JPG"})
+        File.WriteAllText(Path.Combine(subsetFolder,name),name);
+    using(var initial=new Album(subsetFolder,root.FullName))
+    {
+        var shifted=Album.Move(initial.Order,["B.JPG","D.JPG"],0);
+        initial.Save(shifted);
+        initial.Rename(initial.Preview(shifted.Take(2),"선택",7,2,"_♡"));
+        Assert(File.ReadAllText(initial.PathOf("선택07_♡.JPG"))=="B.JPG");
+        Assert(File.ReadAllText(initial.PathOf("선택08_♡.JPG"))=="D.JPG");
+        Assert(File.ReadAllText(initial.PathOf("A.JPG"))=="A.JPG");
+    }
+    File.Delete(Path.Combine(subsetFolder,"A.JPG"));
+    File.WriteAllText(Path.Combine(subsetFolder,"0.JPG"),"added");
+    using(var restored=new Album(subsetFolder,root.FullName))
+    {
+        Assert(restored.Order.Select(p=>p.Name).SequenceEqual(["선택07_♡.JPG","선택08_♡.JPG","C.JPG","0.JPG"]));
+        var rows=restored.Preview(restored.Order,"X",1,1);
+        try { restored.Rename(rows,_=>throw new OperationCanceledException()); }
+        catch(OperationCanceledException) {}
+        File.WriteAllText(restored.PathOf(rows[0].Temp),"tampered");
+        Rejected(()=>restored.Recover());
+        Assert(restored.Pending && !File.Exists(restored.PathOf(rows[0].Photo.Name)));
+    }
+    Console.WriteLine("PASS selected rename, add/delete, tampered recovery");
     var folder=root.CreateSubdirectory("bulk").FullName;
     for(int i=0;i<3000;i++) File.WriteAllText(Path.Combine(folder,$"{i:D4}.ARW"),i.ToString());
     using var bulk=new Album(folder,root.FullName);

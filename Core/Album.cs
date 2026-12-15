@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -13,6 +14,24 @@ public sealed class Album : IDisposable
     static readonly HashSet<string> Types = new(".arw .cr2 .cr3 .nef .nrw .dng .jpg .jpeg .png .tif .tiff .bmp .gif .heic".Split(), StringComparer.OrdinalIgnoreCase);
     readonly string state, journal;
     readonly FileStream lease;
+    readonly string device;
+
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern bool GetVolumeNameForVolumeMountPoint(string root, StringBuilder name, uint length);
+
+    string Device()
+    {
+        if (!OperatingSystem.IsWindows()) return "local-test";
+        var name=new StringBuilder(128);
+        if (!GetVolumeNameForVolumeMountPoint(Path.GetPathRoot(Folder)!,name,128))
+            throw new IOException("로컬 볼륨을 확인할 수 없습니다. 네트워크 경로는 지원하지 않습니다.");
+        return $"{name}/{Directory.GetCreationTimeUtc(Folder).Ticks}";
+    }
+
+    void VerifyDevice()
+    {
+        if (device!=Device()) throw new IOException("저장장치가 변경되었습니다.");
+    }
     public string Folder { get; }
     public List<Photo> Order { get; private set; } = [];
     public bool Pending => File.Exists(journal);
@@ -31,6 +50,7 @@ public sealed class Album : IDisposable
         Folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         for (var dir = new DirectoryInfo(Folder); dir != null; dir = dir.Parent)
             if ((dir.Attributes & FileAttributes.ReparsePoint)!=0) throw new IOException("연결 폴더는 사용할 수 없습니다.");
+        device=Device();
         home ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"JSPhotoSelect");
         Directory.CreateDirectory(home);
         var key = Path.Combine(home,Hash(Encoding.UTF8.GetBytes(Folder.ToUpperInvariant())));
@@ -78,8 +98,8 @@ public sealed class Album : IDisposable
             .Where(f=>Types.Contains(f.Extension) && !f.Name.StartsWith("._") && Regular(f))
             .Select(Inspect).ToDictionary(p=>p.Name);
         List<Photo> restored = [];
-        if (File.Exists(state))
-            foreach (var p in Read<Photo[]>(state))
+        if (File.Exists(state) && Read<Catalog>(state) is var saved && saved.Device==device)
+            foreach (var p in saved.Photos)
                 if (current.TryGetValue(p.Name,out var found) && found.Stamp==p.Stamp)
                 {
                     restored.Add(found with {Tagged=p.Tagged});
@@ -88,12 +108,15 @@ public sealed class Album : IDisposable
         Order = [..restored,..current.Values.OrderBy(p=>p.Name,StringComparer.OrdinalIgnoreCase)];
     }
 
+    record Catalog(string Device,Photo[] Photos);
+
     public void Save(IEnumerable<Photo> photos)
     {
         var next = photos.ToList();
         if (Pending || next.Count!=Order.Count || !Order.Select(p=>(p.Name,p.Stamp)).ToHashSet().SetEquals(next.Select(p=>(p.Name,p.Stamp))))
             throw new InvalidOperationException("목록을 새로고침하세요.");
-        Write(state,next);
+        VerifyDevice();
+        Write(state,new Catalog(device,next.ToArray()));
         Order = next;
     }
 
@@ -132,8 +155,7 @@ public sealed class Album : IDisposable
         }).ToArray();
     }
 
-    record Log(Change[] Rows,Photo[] After,string Phase,long Created);
-    long Created => OperatingSystem.IsWindows()? Directory.GetCreationTimeUtc(Folder).Ticks:0;
+    record Log(Change[] Rows,Photo[] After,string Phase,string Device);
     void Check(string name,Change row)
     {
         var path = PathOf(name);
@@ -142,6 +164,7 @@ public sealed class Album : IDisposable
     void Shift(string from,string to,Change row)
     {
         Check(from,row);
+        VerifyDevice();
         File.Move(PathOf(from),PathOf(to),false);
     }
 
@@ -157,7 +180,8 @@ public sealed class Album : IDisposable
         }
         var after = Order.Select(p=>map.TryGetValue(p.Name,out var r)?p with {Name=r.Target}:p).ToArray();
         if (after.Select(p=>Key(p.Name)).Distinct().Count()!=after.Length) throw new IOException("이름 충돌");
-        var log = new Log(plan,after,"stage",Created);
+        VerifyDevice();
+        var log = new Log(plan,after,"stage",device);
         Write(journal,log);
         foreach (var r in plan) { Shift(r.Photo.Name,r.Temp,r); checkpoint?.Invoke("stage"); }
         Write(journal,log with {Phase="install"});
@@ -176,7 +200,8 @@ public sealed class Album : IDisposable
     }
     void Finish(Log log)
     {
-        Write(state,log.After);
+        VerifyDevice();
+        Write(state,new Catalog(device,log.After));
         File.Delete(journal);
         Refresh();
     }
@@ -186,7 +211,7 @@ public sealed class Album : IDisposable
     public void Recover(Action? checkpoint=null)
     {
         var log = Read<Log>(journal);
-        if (log.Created!=Created) throw new IOException("원래 저장장치를 연결하세요.");
+        if (log.Device!=Device()) throw new IOException("원래 저장장치를 연결하세요.");
         foreach (var r in log.Rows) Validate(r);
         if (log.Phase=="commit")
         {

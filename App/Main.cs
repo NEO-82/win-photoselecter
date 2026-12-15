@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.VisualBasic;
 
 namespace JS;
@@ -17,9 +18,59 @@ public partial class MainWindow:Window
         var window=new MainWindow();
         if(args.Contains("--smoke"))
         {
-            window.ContentRendered+=(_,_)=>window.Close();
+            window.ContentRendered+=async (_,_)=>{
+                try
+                {
+                    await window.Smoke();
+                    window.Close();
+                }
+                catch(Exception error)
+                {
+                    File.WriteAllText(Path.Combine(Path.GetTempPath(),"js-smoke-"+Environment.ProcessId+".log"),error.ToString());
+                    app.Shutdown(1);
+                }
+            };
         }
         return app.Run(window);
+    }
+
+    async Task Smoke()
+    {
+        var root=Directory.CreateTempSubdirectory();
+        try
+        {
+            var pixels=BitmapSource.Create(64,32,96,96,PixelFormats.Bgr24,null,new byte[64*32*3],64*3);
+            foreach(var ext in new[]{"jpg","png"})
+            {
+                BitmapEncoder encoder=ext=="jpg"?new JpegBitmapEncoder():new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(pixels));
+                using var output=File.Create(Path.Combine(root.FullName,"사진."+ext));
+                encoder.Save(output);
+            }
+            album=new Album(root.FullName,root.FullName);
+            ShowList();
+            if(Files.Items.Count!=2)throw new InvalidDataException("Missing images");
+            foreach(var p in visible)
+            {
+                Files.SelectedItem=p;
+                View(this,new RoutedEventArgs());
+                for(int n=0;n<100 && Large.Source==null;n++)await Task.Delay(50);
+                if(Large.Source is not BitmapSource {PixelWidth:64,PixelHeight:32})throw new InvalidDataException(p.Name);
+                Back();
+            }
+        }
+        finally
+        {
+            selection.Cancel();
+            thumbs.Cancel();
+            album?.Dispose();
+            album=null;
+            for(int i=0;i<20;i++)
+            {
+                try { root.Delete(true);break; }
+                catch(IOException) when(i<19){await Task.Delay(100);}
+            }
+        }
     }
 
     Album? album;
