@@ -57,6 +57,7 @@ static class Pictures
         try
         {
             using var stream=File.OpenRead(path);
+            if(Path.GetExtension(path).Equals(".arw",StringComparison.OrdinalIgnoreCase) && SonyPreview.Read(stream)?.Captured is {} taken)return taken;
             var frame=BitmapFrame.Create(stream,BitmapCreateOptions.DelayCreation,BitmapCacheOption.None);
             return (frame.Metadata as BitmapMetadata)?.DateTaken is string date && DateTime.TryParse(date,out var value)?value:null;
         }
@@ -66,7 +67,10 @@ static class Pictures
     static (BitmapSource,string) Decode(string path,int width,CancellationToken token)
     {
         using var file=File.OpenRead(path);
-        using var embedded=Path.GetExtension(path).ToLowerInvariant() switch {
+        var ext=Path.GetExtension(path).ToLowerInvariant();
+        var sony=ext==".arw"?SonyPreview.Read(file):null;
+        using var embedded=ext switch {
+            ".arw" when width>0=>sony?.Open(file)??Extract(file,token),
             ".arw" or ".cr2" or ".cr3" or ".nef" or ".nrw" or ".dng"=>Extract(file,token),
             _=>null
         };
@@ -77,6 +81,7 @@ static class Pictures
             if(frame.Metadata is BitmapMetadata meta)
                 orientation=Convert.ToInt32(meta.GetQuery("/app1/ifd/{ushort=274}")??meta.GetQuery("/ifd/{ushort=274}")??1);
         } catch(NotSupportedException) {}
+        if(sony?.Orientation is >=1 and <=8)orientation=sony.Orientation;
         var size=frame.PixelWidth;
         var height=frame.PixelHeight;
         if((long)size*height>150_000_000)throw new InvalidDataException();
@@ -99,6 +104,7 @@ static class Pictures
     // Bounded fallback scan. Never pass a RAW stream to the full pixel decoder.
     static MemoryStream Extract(FileStream file,CancellationToken token)
     {
+        file.Position=0;
         var lengthToRead=(int)Math.Min(file.Length,32L<<20);
         var rented=System.Buffers.ArrayPool<byte>.Shared.Rent(lengthToRead);
         try

@@ -23,8 +23,8 @@ foreach ($count in 100,5000) {
     }
 }
 Write-Host "::notice::Samples ready"
-$p=Start-Process ./out/JSPhotoSelect.exe -ArgumentList "--gallery `"$root`"" -PassThru
+$p=Start-Process ./out/JSPhotoSelect.exe -RedirectStandardError "$root/captures/stderr.txt" -ArgumentList "--gallery `"$root`"" -PassThru
 if (!$p.WaitForExit(180000)) { $p.Kill();throw 'timeout' }
 Get-Content "$root/captures/results.txt" -ErrorAction SilentlyContinue | ForEach-Object {Write-Host "::notice::$_"}
-if ($p.ExitCode) { Get-Content "$env:TEMP/js-smoke-$($p.Id).log" -ErrorAction SilentlyContinue | ForEach-Object {Write-Host "::error::$_"};throw "gallery $($p.ExitCode)" }
+if ($p.ExitCode) { Get-Content "$root/captures/stderr.txt" -TotalCount 6 | ForEach-Object { Write-Host "::error::$_" }; Get-Content "$env:TEMP/js-smoke-$($p.Id).log" -ErrorAction SilentlyContinue | ForEach-Object {Write-Host "::error::$_"};throw "gallery $($p.ExitCode)" }
 if ((Get-Content "$root/captures/results.txt" -Tail 1) -ne 'PASS') { throw 'no results' }

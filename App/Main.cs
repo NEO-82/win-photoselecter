@@ -16,6 +16,15 @@ public partial class MainWindow:Window
     {
         var app=new Application();
         if(args.Contains("--gallery") && (args.Length!=2 || Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true"))return 2;
+        if(args.Contains("--smoke") || args.Contains("--gallery"))
+        {
+            var log=Path.Combine(Path.GetTempPath(),"js-smoke-"+Environment.ProcessId+".log");
+            AppDomain.CurrentDomain.UnhandledException+=(_,e)=>File.AppendAllText(log,e.ExceptionObject.ToString());
+            app.DispatcherUnhandledException+=(_,e)=>{
+                File.AppendAllText(log,e.Exception.ToString());
+                e.Handled=true;app.Shutdown(1);
+            };
+        }
         var window=new MainWindow();
         if(args.Contains("--smoke") || args.Contains("--gallery"))
         {

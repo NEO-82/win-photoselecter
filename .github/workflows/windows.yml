@@ -27,3 +27,69 @@ jobs:
         with:
           name: windows-gallery
           path: ${{ runner.temp }}/JSGallery/captures
+  package:
+    if: github.ref == 'refs/heads/stage-1.0.1-test.1'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nsis zip unzip p7zip-full
+          dotnet publish App -c Release -r win-x64 --self-contained true -o out -warnaserror
+          bash scripts/package.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: packages
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/SHA256SUMS.txt
+  install:
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: packages
+      - shell: pwsh
+        run: |
+          ./scripts/verify.ps1
+          Expand-Archive JSPhotoSelect-1.0.1-test.1-win-x64-Portable.zip portable
+          $app = Start-Process ./portable/JSPhotoSelect.exe -ArgumentList '--smoke' -PassThru
+          if (!$app.WaitForExit(30000) -or $app.ExitCode) { throw 'Portable launch failed' }
+          Move-Item portable out
+          ./scripts/gallery.ps1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: portable-gallery
+          path: ${{ runner.temp }}/JSGallery/captures
+  draft:
+    needs: [test, install]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: packages
+      - uses: actions/download-artifact@v7
+        with:
+          name: portable-gallery
+          path: gallery
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          grep -qx PASS gallery/results.txt
+          gh release create v1.0.1-test.1 --draft --prerelease --target "$GITHUB_SHA" --title "J♡S 1.0.1-test.1 — Windows x64" --notes 'Windows x64 테스트 빌드' *.exe *.zip SHA256SUMS.txt gallery/*.png gallery/results.txt
