@@ -1,0 +1,30 @@
+name: Windows installer verification
+on:
+  push:
+    branches: [installer-v1.0.0]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./verify.ps1
+  upload:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          test "$(gh release view v1.0.0 --json isDraft -q .isDraft)" = true
+          gh release upload v1.0.0 *.exe SHA256SUMS.txt JSPhotoSelect-Download.url
