@@ -1,51 +1,95 @@
-<Window x:Class="JS.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="J♡S — Jeonggwang ♡ Seoa" Background="#202024" Foreground="White" Width="1160" Height="760" MinWidth="760" MinHeight="450" PreviewKeyDown="Keys">
+<Window x:Class="JS.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="clr-namespace:WpfToolkit.Controls;assembly=VirtualizingWrapPanel"
+ Title="J♡S — Jeonggwang ♡ Seoa" Background="{DynamicResource Base}" Foreground="{DynamicResource Ink}" Width="1220" Height="770" MinWidth="760" MinHeight="470" PreviewKeyDown="Keys" UseLayoutRounding="True" FontFamily="Segoe UI, Malgun Gothic">
  <Window.Resources>
-  <Style TargetType="Button"><Setter Property="Padding" Value="10,5"/><Setter Property="Margin" Value="3"/><Setter Property="Background" Value="#39393f"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderThickness" Value="0"/></Style>
-  <Style TargetType="TreeViewItem"><Setter Property="Foreground" Value="White"/></Style>
+  <Style TargetType="Button">
+   <Setter Property="Padding" Value="10,3"/><Setter Property="Margin" Value="3,2"/><Setter Property="Background" Value="{DynamicResource ButtonFill}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}" BorderBrush="#20999999" BorderThickness="1"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="{DynamicResource Rose}"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value=".6"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value=".45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Width" Value="44"/><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/><Setter Property="Foreground" Value="#168CEE"/><Setter Property="Background" Value="{DynamicResource Base}"/></Style>
+  <Style TargetType="TreeViewItem"><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Padding" Value="4,4"/></Style>
+  <Style TargetType="GridSplitter"><Setter Property="Width" Value="4"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="Background" Value="{DynamicResource Base}"/></Style>
+  <Style x:Key="Heading" TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="10,8,0,5"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
  </Window.Resources>
  <Grid>
  <DockPanel x:Name="Browser">
   <Menu DockPanel.Dock="Top">
-   <MenuItem Header="파일"><MenuItem Header="폴더 열기" InputGestureText="Ctrl+O" Click="Choose"/><MenuItem Header="새로고침" InputGestureText="Ctrl+R" Click="Reload"/><MenuItem Header="일괄 이름 변경" Click="Rename"/></MenuItem>
-   <MenuItem Header="보기"><MenuItem Header="크게 보기" Click="View"/><MenuItem Header="숨김 파일 표시" x:Name="HiddenFiles" IsCheckable="True" Click="Filter"/></MenuItem>
-   <MenuItem Header="사진"><MenuItem Header="태그 전환" Click="ToggleTag"/><MenuItem Header="이동 취소" InputGestureText="Ctrl+Z" Click="Undo"/></MenuItem>
-   <MenuItem Header="윈도우"><MenuItem Header="닫기" Click="ExitApp"/></MenuItem>
+   <MenuItem Header="파일"><MenuItem Header="폴더 열기…" InputGestureText="Ctrl+O" Click="Choose"/><MenuItem Header="상위 폴더" InputGestureText="Ctrl+↑" Click="ParentFolder"/><MenuItem Header="새로고침" InputGestureText="Ctrl+R" Click="Reload"/><MenuItem Header="일괄 이름 변경" Click="Rename"/><MenuItem Header="닫기" Click="ExitApp"/></MenuItem>
+   <MenuItem Header="편집"><MenuItem Header="복사" InputGestureText="Ctrl+C" Click="Copy"/><MenuItem Header="붙여넣기" InputGestureText="Ctrl+V" Click="Paste"/><MenuItem Header="모두 선택" InputGestureText="Ctrl+A" Click="SelectAll"/><MenuItem Header="이동 취소" InputGestureText="Ctrl+Z" Click="Undo"/></MenuItem>
+   <MenuItem Header="보기"><MenuItem Header="선택 사진 크게 보기" Click="View"/><MenuItem Header="숨김 파일 표시" x:Name="HiddenFiles" InputGestureText="Ctrl+Shift+." IsCheckable="True" Click="Filter"/><MenuItem Header="화면 모드" Name="Themes"/><MenuItem Header="클릭 유지 확대 배율" Name="Zooms"/></MenuItem>
+   <MenuItem Header="사진"><MenuItem Header="이전 사진" Click="Prev"/><MenuItem Header="다음 사진" Click="Next"/><MenuItem Header="태그 지정/해제" Click="ToggleTag"/><MenuItem Header="휴지통으로 이동" Click="Trash"/></MenuItem>
+   <MenuItem Header="윈도우"><MenuItem Header="최소화" Click="Minimize"/><MenuItem Header="확대/축소" Click="Maximize"/></MenuItem>
   </Menu>
-  <WrapPanel DockPanel.Dock="Top" Margin="6">
-   <TextBlock Text="J♡S" FontSize="20" FontWeight="Bold" Foreground="#ffc0ce" Margin="8,1,20,0"/>
-   <Button Content="폴더 열기" Click="Choose"/><Button Content="파일 이름순" Click="Sort"/><Button Content="촬영 시간순" Click="Sort"/><Button Content="크기순" Click="Sort"/><Button Content="사용자 지정" Click="Sort"/>
-   <CheckBox x:Name="Tagged" Foreground="White" Content="태그된 사진만 보기" VerticalAlignment="Center" Margin="8" Click="Filter"/>
-   <Button Content="일괄 이름 변경" Click="Rename"/>
-  </WrapPanel>
+  <DockPanel DockPanel.Dock="Top" Margin="9,7" LastChildFill="False" Height="34">
+   <Button Style="{StaticResource Tool}" ToolTip="폴더 열기" Content="&#xE8DA;" Click="Choose"/>
+   <Button Style="{StaticResource Tool}" ToolTip="상위 폴더" Content="&#xE74A;" Click="ParentFolder"/>
+   <Button Style="{StaticResource Tool}" ToolTip="새로고침" Content="&#xE72C;" Click="Reload"/>
+   <Button Content="일괄 이름 변경" Width="120" Click="Rename" Background="{DynamicResource Base}"/>
+   <Button DockPanel.Dock="Right" Name="TrashButton" Style="{StaticResource Tool}" ToolTip="휴지통" Content="&#xE74D;" Click="Trash"/>
+   <Button DockPanel.Dock="Right" Name="TagButton" Style="{StaticResource Tool}" ToolTip="태그" Content="&#xE8EC;" Click="ToggleTag"/>
+   <Button DockPanel.Dock="Right" Name="ShowButton" Style="{StaticResource Tool}" ToolTip="크게 보기" Content="&#xE740;" Click="View"/>
+  </DockPanel>
   <DockPanel DockPanel.Dock="Bottom" Margin="12,6">
-   <TextBlock DockPanel.Dock="Right" Foreground="#edb6c6" Text="Made with Seoa ♡"/>
+   <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource Rose}" Text="Made with Seoa ♡"/>
    <TextBlock x:Name="Status" TextTrimming="CharacterEllipsis" Text="폴더를 선택하세요"/>
   </DockPanel>
-  <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="200" MinWidth="90"/><ColumnDefinition Width="5"/><ColumnDefinition/><ColumnDefinition Width="5"/><ColumnDefinition Width="0.38*" MaxWidth="320"/></Grid.ColumnDefinitions>
-   <TreeView x:Name="Tree" Background="#29292e" BorderThickness="0" SelectedItemChanged="FolderSelected"/>
-   <GridSplitter Grid.Column="1" Width="5" Background="#18181a"/>
-   <ListBox Grid.Column="2" x:Name="Files" Background="#202024" Foreground="White" BorderThickness="0" SelectionMode="Extended" SelectionChanged="Selected" MouseDoubleClick="View" PreviewMouseLeftButtonDown="Begin" PreviewMouseMove="Drag" AllowDrop="True" Drop="DropPhotos" DragOver="Over" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-    <ListBox.ItemTemplate><DataTemplate>
-     <DockPanel Margin="6" ToolTip="{Binding Name}">
-      <Grid Width="122" Height="86">
-       <Image Loaded="Thumb" DataContextChanged="Thumb" Stretch="Uniform"/>
-       <Border Width="12" Height="12" Background="#ff3847" HorizontalAlignment="Right" VerticalAlignment="Top">
-        <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Tagged}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
-       </Border>
-      </Grid>
-      <TextBlock Text="{Binding Name}" Margin="16,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
-     </DockPanel>
-    </DataTemplate></ListBox.ItemTemplate>
-   </ListBox>
-   <GridSplitter Grid.Column="3" Width="5" Background="#18181a"/>
-   <DockPanel Grid.Column="4" Margin="8"><TextBlock x:Name="Caption" DockPanel.Dock="Bottom" TextWrapping="Wrap" TextAlignment="Center"/><Image x:Name="Preview"/></DockPanel>
+  <Grid Background="{DynamicResource PanelFill}">
+   <Grid.ColumnDefinitions><ColumnDefinition Name="LeftPane" Width="18*" MinWidth="135"/><ColumnDefinition Width="4"/><ColumnDefinition Width="60*" MinWidth="280"/><ColumnDefinition Width="4"/><ColumnDefinition Name="RightPane" Width="22*" MinWidth="154"/></Grid.ColumnDefinitions>
+   <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="파일 탐색기" Style="{StaticResource Heading}"/>
+    <TreeView Name="Tree" Background="Transparent" BorderThickness="0" SelectedItemChanged="FolderSelected" AllowDrop="True" Drop="TreeDrop" DragOver="CopyOver" PreviewMouseMove="TreeDrag" VirtualizingPanel.IsVirtualizing="True"/>
+   </DockPanel>
+   <GridSplitter Grid.Column="1"/>
+   <DockPanel Grid.Column="2">
+    <TextBlock DockPanel.Dock="Top" Text="현재 폴더 · 모든 항목" Style="{StaticResource Heading}"/>
+    <WrapPanel DockPanel.Dock="Top" Margin="8,0">
+     <CheckBox Name="Tagged" Foreground="{DynamicResource Rose}" Content="태그된 사진만 보기" VerticalAlignment="Center" Margin="2,4,6,4" Click="Filter"/>
+     <Button Name="Custom" Content="사용자 정의 정렬" Click="Sort"/><Button Name="ResetOrder" Content="순서 초기화" Click="Reset"/>
+    </WrapPanel>
+    <WrapPanel DockPanel.Dock="Top" Margin="6,1,0,6">
+     <Button Name="ByName" Content="파일 이름순" Click="Sort"/><Button Name="ByDate" Content="촬영 시간순" Click="Sort"/><Button Name="BySize" Content="크기순" Click="Sort"/>
+     <Slider Name="ThumbSize" ToolTip="썸네일 크기" Width="92" Minimum="96" Maximum="300" Value="164" VerticalAlignment="Center" Margin="6,0" IsSnapToTickEnabled="True" TickFrequency="4"/>
+    </WrapPanel>
+    <Grid Name="Surface" ClipToBounds="True">
+     <ListBox Name="Files" Background="{DynamicResource CanvasFill}" Foreground="{DynamicResource Ink}" BorderThickness="0" SelectionMode="Extended" SelectionChanged="Selected" MouseDoubleClick="View" PreviewMouseLeftButtonDown="Begin" PreviewMouseLeftButtonUp="End" PreviewMouseMove="Drag" AllowDrop="True" Drop="DropPhotos" DragOver="Over" DragLeave="Leave" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="0.2" ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+      <ListBox.ItemsPanel><ItemsPanelTemplate><v:VirtualizingWrapPanel Orientation="Horizontal" SpacingMode="None"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+       <Setter Property="Width" Value="{Binding Value,ElementName=ThumbSize}"/><Setter Property="Height" Value="{Binding Value,ElementName=ThumbSize}"/>
+       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+        <Grid><Border Name="tile" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="7" Margin="5" Padding="3" ToolTip="{Binding Name}">
+         <Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition Height="32"/></Grid.RowDefinitions>
+          <Image Loaded="Thumb" DataContextChanged="Thumb" Unloaded="UnloadThumb" Stretch="Uniform"/>
+          <Border Name="badge" Width="13" Height="13" Background="#FF3543" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed"/>
+          <TextBlock Grid.Row="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" TextAlignment="Center" FontWeight="SemiBold"/>
+         </Grid>
+        </Border></Grid>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsSelected" Value="True"><Setter TargetName="tile" Property="BorderBrush" Value="{DynamicResource Rose}"/><Setter TargetName="tile" Property="Background" Value="{DynamicResource SelectionFill}"/></Trigger>
+         <DataTrigger Binding="{Binding Tagged}" Value="True"><Setter TargetName="badge" Property="Visibility" Value="Visible"/></DataTrigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate></Setter.Value></Setter>
+      </Style></ListBox.ItemContainerStyle>
+     </ListBox>
+     <Canvas IsHitTestVisible="False"><Border x:Name="Guide" Visibility="Collapsed" BorderBrush="{DynamicResource Rose}" BorderThickness="1" Background="#55DA9AAD"/></Canvas>
+    </Grid>
+   </DockPanel>
+   <GridSplitter Grid.Column="3"/>
+   <DockPanel Grid.Column="4">
+    <TextBlock DockPanel.Dock="Top" Text="미리보기" Style="{StaticResource Heading}"/>
+    <TextBlock Name="Caption" DockPanel.Dock="Bottom" TextWrapping="Wrap" TextAlignment="Center" Margin="7,9" MinHeight="39"/>
+    <Border Margin="8,2" Background="{DynamicResource CanvasFill}" CornerRadius="7" Padding="6"><Image Name="Preview" Stretch="Uniform"/></Border>
+   </DockPanel>
   </Grid>
  </DockPanel>
- <Grid x:Name="Viewer" Background="#101010" Visibility="Collapsed" ClipToBounds="True" MouseLeftButtonDown="Down" MouseLeftButtonUp="Up" MouseMove="Pan" LostMouseCapture="Up">
-  <Image x:Name="Large" Stretch="Uniform" IsHitTestVisible="False"/>
-  <TextBlock x:Name="Info" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#99000000" Margin="10"/>
+ <Grid Name="Viewer" Background="#101010" Visibility="Collapsed" ClipToBounds="True" MouseLeftButtonDown="Down" MouseLeftButtonUp="Up" MouseMove="Pan" LostMouseCapture="Up">
+  <Image Name="Large" Stretch="Uniform" IsHitTestVisible="False"/>
+  <TextBlock Name="Info" Foreground="White" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#99000000" Padding="8,4" Margin="10"/>
  </Grid>
  </Grid>
 </Window>

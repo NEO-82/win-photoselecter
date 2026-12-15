@@ -4,12 +4,13 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>JSPhotoSelect</AssemblyName>
     <ApplicationIcon>JS.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.0.1-test.1</Version>
     <Product>J♡S</Product>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup><PackageReference Include="VirtualizingWrapPanel" Version="2.5.4" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>
 </Project>

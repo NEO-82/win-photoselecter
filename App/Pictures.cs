@@ -8,6 +8,11 @@ static class Pictures
 {
     static readonly SemaphoreSlim workers = new(3);
     static readonly Dictionary<(string,string,int),BitmapSource> cache=[];
+    // All cache access is dispatched by the WPF caller. Only decoding leaves the dispatcher.
+    static readonly Dictionary<(string,string),string> dimensions=[];
+    public static string Dimensions(string path,Photo photo)=>dimensions.GetValueOrDefault((path,photo.Stamp),"");
+    static readonly LinkedList<(string,string,int)> lru=new();
+    static readonly Dictionary<(string,string,int),LinkedListNode<(string,string,int)>> nodes=[];
     static long bytes;
     static long Cost(BitmapSource b)=>(long)b.PixelWidth*b.PixelHeight*Math.Max(4,b.Format.BitsPerPixel/8);
 
@@ -16,22 +21,29 @@ static class Pictures
         var key=(path,photo.Stamp,width);
         try
         {
+            token.ThrowIfCancellationRequested();
+            if(cache.TryGetValue(key,out var ready))
+            {
+                lru.Remove(nodes[key]);lru.AddLast(nodes[key]);return ready;
+            }
             await workers.WaitAsync(token);
             try
             {
                 if(cache.TryGetValue(key,out var hit)) return hit;
-                var bitmap=await Task.Run(()=>Decode(path,width,token),token);
+                var (bitmap,dimensionsText)=await Task.Run(()=>Decode(path,width,token),token);
                 token.ThrowIfCancellationRequested();
+                if(dimensions.Count>20000)dimensions.Clear();
+                dimensions[(path,photo.Stamp)]=dimensionsText;
                 const long limit=384L<<20;
                 if(Cost(bitmap)<=limit)
                 {
                     while(bytes+Cost(bitmap)>limit)
                     {
-                        var older=cache.First();
-                        bytes-=Cost(older.Value);
-                        cache.Remove(older.Key);
+                        var older=lru.First!.Value;lru.RemoveFirst();nodes.Remove(older);
+                        bytes-=Cost(cache[older]);
+                        cache.Remove(older);
                     }
-                    if(cache.TryAdd(key,bitmap)) bytes+=Cost(bitmap);
+                    if(cache.TryAdd(key,bitmap)) {bytes+=Cost(bitmap);nodes[key]=lru.AddLast(key);}
                 }
                 return bitmap;
             }
@@ -51,7 +63,7 @@ static class Pictures
         catch(Exception e) when(e is not OutOfMemoryException) { return null; }
     }
 
-    static BitmapSource Decode(string path,int width,CancellationToken token)
+    static (BitmapSource,string) Decode(string path,int width,CancellationToken token)
     {
         using var file=File.OpenRead(path);
         using var embedded=Path.GetExtension(path).ToLowerInvariant() switch {
@@ -66,23 +78,36 @@ static class Pictures
                 orientation=Convert.ToInt32(meta.GetQuery("/app1/ifd/{ushort=274}")??meta.GetQuery("/ifd/{ushort=274}")??1);
         } catch(NotSupportedException) {}
         var size=frame.PixelWidth;
+        var height=frame.PixelHeight;
+        if((long)size*height>150_000_000)throw new InvalidDataException();
         source.Position=0;
         var image=new BitmapImage();
         image.BeginInit();
         image.StreamSource=source;
         image.CacheOption=BitmapCacheOption.OnLoad;
-        if(width>0 && size>width) image.DecodePixelWidth=width;
+        if(width>0 && Math.Max(size,height)>width)
+        {
+            if(size>height)image.DecodePixelWidth=width;
+            else image.DecodePixelHeight=width;
+        }
         image.Rotation=orientation switch {3=>Rotation.Rotate180,6=>Rotation.Rotate90,8=>Rotation.Rotate270,_=>Rotation.Rotate0};
         image.EndInit();
         image.Freeze();
-        return image;
+        return (image,orientation is 6 or 8?$"{height} × {size}":$"{size} × {height}");
     }
 
     // Bounded fallback scan. Never pass a RAW stream to the full pixel decoder.
     static MemoryStream Extract(FileStream file,CancellationToken token)
     {
-        var buffer=new byte[(int)Math.Min(file.Length,32L<<20)];
-        file.ReadExactly(buffer);
+        var lengthToRead=(int)Math.Min(file.Length,32L<<20);
+        var rented=System.Buffers.ArrayPool<byte>.Shared.Rent(lengthToRead);
+        try
+        {
+        var buffer=rented.AsSpan(0,lengthToRead);
+        for(int offset=0;offset<buffer.Length;offset+=1048576){
+            token.ThrowIfCancellationRequested();
+            file.ReadExactly(buffer.Slice(offset, Math.Min(1048576,buffer.Length-offset)));
+        }
         int best=0,length=0;
         for(int i=0;i<buffer.Length-3;i++)
         {
@@ -94,7 +119,7 @@ static class Pictures
                 byte marker=buffer[pos+1];
                 if(marker==218)
                 {
-                    int end=buffer.AsSpan(pos+2).IndexOf(new byte[]{255,217});
+                    int end=buffer[(pos+2)..].IndexOf((ReadOnlySpan<byte>)[255,217]);
                     if(end>=0 && pos+4+end-i>length) (best,length)=(i,pos+4+end-i);
                     break;
                 }
@@ -104,6 +129,8 @@ static class Pictures
             }
         }
         if(length==0) throw new InvalidDataException();
-        return new MemoryStream(buffer,best,length,false);
+        return new MemoryStream(buffer.Slice(best,length).ToArray(),false);
+        }
+        finally {System.Buffers.ArrayPool<byte>.Shared.Return(rented);}
     }
 }
